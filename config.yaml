@@ -1,0 +1,48 @@
+location:
+  city: Boston, MA
+  latitude: 42.3601
+  longitude: -71.0589
+  timezone: America/New_York
+
+camera:
+  resolution: [1920, 1080]
+  framerate: 10
+  burst_frames: 5
+  burst_interval_ms: 400
+
+pir:
+  gpio_pin: 17
+  cooldown_seconds: 8
+  warmup_seconds: 30
+
+detection:
+  yolo_model: yolov8n.pt
+  confidence_threshold: 0.30
+  # COCO classes: 14=bird, 15=cat, 16=dog, 17=horse, 18=sheep, 19=cow, 20=elephant, 21=bear
+  # Low threshold + broad classes = high recall to catch squirrels (not in COCO)
+  animal_classes: [14, 15, 16, 17, 18, 19, 20, 21]
+  phash_threshold: 10  # Hamming distance; lower = stricter dedup
+
+claude:
+  model: claude-haiku-4-5-20251001
+  max_tokens: 600
+  # API key set via env var: ANTHROPIC_API_KEY
+
+notifications:
+  provider: pushover  # pushover or twilio
+  summary_hour: 20    # 8 PM local time daily summary
+  # Pushover: set via env vars PUSHOVER_APP_TOKEN, PUSHOVER_USER_KEY
+  # Twilio: set via env vars TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_FROM, TWILIO_TO
+
+storage:
+  db_path: data/birdwatch.db
+  photos_dir: data/photos
+  regular_retention_days: 30
+  max_sd_usage_gb: 20.0  # warn when photos exceed this
+
+rare_bird:
+  threshold_visits_30_days: 3  # species seen fewer than this = rare
+
+web:
+  host: 0.0.0.0
+  port: 8000

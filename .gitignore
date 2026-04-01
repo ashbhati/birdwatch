@@ -1,0 +1,21 @@
+# Environment & secrets
+.env
+
+# Data (stays on the Pi)
+data/
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+dist/
+build/
+
+# YOLO model weights (auto-downloaded on first run)
+*.pt
+
+# Misc
+.DS_Store
+*.log

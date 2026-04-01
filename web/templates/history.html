@@ -1,0 +1,75 @@
+{% extends "base.html" %}
+{% block title %}History — BirdWatch{% endblock %}
+
+{% block content %}
+
+<div class="mb-6">
+  <h1 class="text-3xl font-bold text-forest-900">30-Day History</h1>
+  <p class="text-forest-600 text-sm mt-1">Daily summaries — click a date to view that day's visits.</p>
+</div>
+
+{% if summaries %}
+<div class="bg-white rounded-2xl shadow overflow-hidden">
+  <table class="min-w-full divide-y divide-gray-100">
+    <thead class="bg-forest-800 text-white text-sm">
+      <tr>
+        <th class="px-6 py-3 text-left font-semibold tracking-wide">Date</th>
+        <th class="px-6 py-3 text-center font-semibold tracking-wide">Visits</th>
+        <th class="px-6 py-3 text-center font-semibold tracking-wide">Species</th>
+        <th class="px-6 py-3 text-center font-semibold tracking-wide">Squirrels</th>
+        <th class="px-6 py-3 text-left font-semibold tracking-wide">Rare Visitors</th>
+        <th class="px-6 py-3 text-center font-semibold tracking-wide">Summary</th>
+      </tr>
+    </thead>
+    <tbody class="divide-y divide-gray-100 text-sm">
+      {% for day in summaries %}
+      <tr class="hover:bg-forest-50 transition-colors">
+        <td class="px-6 py-4 font-medium text-forest-800">
+          <a href="/?date={{ day.date }}" class="hover:underline text-forest-700">
+            {{ day.date }}
+          </a>
+        </td>
+        <td class="px-6 py-4 text-center text-gray-700">{{ day.total_visits }}</td>
+        <td class="px-6 py-4 text-center text-gray-700">{{ day.unique_species }}</td>
+        <td class="px-6 py-4 text-center">
+          {% if day.squirrel_visits > 0 %}
+          <span class="inline-block px-2 py-0.5 rounded-full badge-squirrel text-xs font-bold">
+            {{ day.squirrel_visits }}
+          </span>
+          {% else %}
+          <span class="text-gray-400">0</span>
+          {% endif %}
+        </td>
+        <td class="px-6 py-4">
+          {% if day.rare_species %}
+            {% for sp in day.rare_species %}
+            <span class="inline-block mr-1 mb-0.5 px-2 py-0.5 text-xs font-semibold rounded-full badge-rare">
+              {{ sp }}
+            </span>
+            {% endfor %}
+          {% else %}
+          <span class="text-gray-300 text-xs">none</span>
+          {% endif %}
+        </td>
+        <td class="px-6 py-4 text-center">
+          {% if day.summary_sent %}
+          <span class="text-forest-500 text-xs font-medium">&#x2713; Sent</span>
+          {% else %}
+          <span class="text-gray-300 text-xs">pending</span>
+          {% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+{% else %}
+<div class="text-center py-20 text-gray-400">
+  <div class="text-7xl mb-4">&#x1F4C5;</div>
+  <p class="text-xl font-medium mb-2">No history yet</p>
+  <p class="text-sm">Daily summaries will appear here after BirdWatch has been running for a day.</p>
+</div>
+{% endif %}
+
+{% endblock %}

@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% block title %}Species — BirdWatch{% endblock %}
+
+{% block content %}
+
+<div class="mb-6">
+  <h1 class="text-3xl font-bold text-forest-900">All Species</h1>
+  <p class="text-forest-600 text-sm mt-1">
+    Sorted by total visits &mdash;
+    <span class="inline-block px-2 py-0.5 text-xs font-semibold rounded-full badge-rare">RARE</span>
+    = fewer than {{ rare_threshold }} visits in the past 30 days.
+  </p>
+</div>
+
+{% if species_list %}
+<div class="bg-white rounded-2xl shadow overflow-hidden">
+  <table class="min-w-full divide-y divide-gray-100">
+    <thead class="bg-forest-800 text-white text-sm">
+      <tr>
+        <th class="px-6 py-3 text-left font-semibold tracking-wide">#</th>
+        <th class="px-6 py-3 text-left font-semibold tracking-wide">Species</th>
+        <th class="px-6 py-3 text-center font-semibold tracking-wide">Total Visits</th>
+        <th class="px-6 py-3 text-center font-semibold tracking-wide">Last 30 Days</th>
+        <th class="px-6 py-3 text-left font-semibold tracking-wide">First Seen</th>
+        <th class="px-6 py-3 text-left font-semibold tracking-wide">Last Seen</th>
+      </tr>
+    </thead>
+    <tbody class="divide-y divide-gray-100 text-sm">
+      {% for sp in species_list %}
+      {% set is_rare_sp = sp.visits_last_30_days is not none and sp.visits_last_30_days < rare_threshold %}
+      <tr class="hover:bg-forest-50 transition-colors {% if is_rare_sp %}bg-yellow-50{% endif %}">
+        <td class="px-6 py-4 text-gray-400 font-mono text-xs">{{ loop.index }}</td>
+        <td class="px-6 py-4">
+          <div class="flex items-center gap-2">
+            <div>
+              <span class="font-semibold text-forest-900">{{ sp.common_name or sp.species or "Unknown" }}</span>
+              {% if sp.species and sp.species != sp.common_name %}
+              <div class="text-xs italic text-gray-400">{{ sp.species }}</div>
+              {% endif %}
+            </div>
+            {% if is_rare_sp %}
+            <span class="shrink-0 text-xs font-bold px-2 py-0.5 rounded-full badge-rare">RARE</span>
+            {% endif %}
+          </div>
+        </td>
+        <td class="px-6 py-4 text-center font-bold text-forest-700">{{ sp.total_visits or 0 }}</td>
+        <td class="px-6 py-4 text-center text-gray-600">{{ sp.visits_last_30_days or 0 }}</td>
+        <td class="px-6 py-4 text-gray-500 font-mono text-xs">{{ (sp.first_seen or "")[:10] or "—" }}</td>
+        <td class="px-6 py-4 text-gray-500 font-mono text-xs">{{ (sp.last_seen or "")[:10] or "—" }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+{% else %}
+<div class="text-center py-20 text-gray-400">
+  <div class="text-7xl mb-4">&#x1F426;</div>
+  <p class="text-xl font-medium mb-2">No species recorded yet</p>
+  <p class="text-sm">Species will appear here once BirdWatch identifies its first visitor.</p>
+</div>
+{% endif %}
+
+{% endblock %}

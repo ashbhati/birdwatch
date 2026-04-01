@@ -1,0 +1,143 @@
+{% extends "base.html" %}
+{% block title %}Dashboard — BirdWatch{% endblock %}
+
+{% block extra_head %}
+<meta http-equiv="refresh" content="60">
+{% endblock %}
+
+{% block content %}
+
+<!-- Page header -->
+<div class="mb-6">
+  <h1 class="text-3xl font-bold text-forest-900">
+    Today's Activity
+    {% if date_filter %}
+    <span class="text-lg font-normal text-forest-600 ml-2">— {{ date_filter }}</span>
+    {% endif %}
+  </h1>
+  <p class="text-forest-600 text-sm mt-1">Auto-refreshes every 60 seconds &bull; Last update: <span id="last-update">{{ stats.date or "—" }}</span></p>
+</div>
+
+<!-- Stats bar (4 cards) -->
+<div class="grid grid-cols-2 sm:grid-cols-4 gap-4 mb-8" id="stats-bar">
+  <div class="bg-white rounded-xl shadow p-5 text-center border-t-4 border-forest-500">
+    <div class="text-4xl font-bold text-forest-700" id="stat-total">{{ stats.total_visits }}</div>
+    <div class="text-sm text-gray-500 mt-1">Total Visits Today</div>
+  </div>
+  <div class="bg-white rounded-xl shadow p-5 text-center border-t-4 border-forest-400">
+    <div class="text-4xl font-bold text-forest-700" id="stat-species">{{ stats.unique_species }}</div>
+    <div class="text-sm text-gray-500 mt-1">Unique Species</div>
+  </div>
+  <div class="bg-white rounded-xl shadow p-5 text-center border-t-4 border-red-400">
+    <div class="text-4xl font-bold text-red-600" id="stat-squirrel">{{ stats.squirrel_visits }}</div>
+    <div class="text-sm text-gray-500 mt-1">Squirrel Alerts</div>
+  </div>
+  <div class="bg-white rounded-xl shadow p-5 text-center border-t-4 border-yellow-500">
+    <div class="text-4xl font-bold text-yellow-600" id="stat-rare">{{ stats.rare_species | length }}</div>
+    <div class="text-sm text-gray-500 mt-1">Rare Visitors</div>
+  </div>
+</div>
+
+{% if stats.rare_species %}
+<div class="mb-6 bg-yellow-50 border border-yellow-300 rounded-lg px-5 py-3 text-yellow-800 text-sm font-medium">
+  <span class="mr-2">&#x2B50;</span> Rare visitors today: {{ stats.rare_species | join(", ") }}
+</div>
+{% endif %}
+
+<!-- Hero photo (rare bird today) -->
+{% if stats.hero_photo_path %}
+{% set hero_url = photo_url(stats.hero_photo_path) %}
+{% if hero_url %}
+<div class="mb-8 bg-white rounded-2xl shadow-lg overflow-hidden max-w-2xl">
+  <img src="{{ hero_url }}" alt="Today's rare visitor" class="w-full object-cover max-h-72">
+  <div class="p-4">
+    <span class="inline-block px-3 py-1 text-xs font-semibold rounded-full badge-rare mr-2">RARE VISITOR</span>
+    <span class="text-forest-700 text-sm font-medium">Today's highlight photo</span>
+  </div>
+</div>
+{% endif %}
+{% endif %}
+
+<!-- Recent Visits feed -->
+<h2 class="text-xl font-bold text-forest-900 mb-4">Recent Visits</h2>
+
+{% if recent_visits %}
+<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+  {% for visit in recent_visits %}
+  {% set vurl = photo_url(visit.photo_path) %}
+  <div class="bg-white rounded-xl shadow hover:shadow-md transition-shadow overflow-hidden flex flex-col">
+    <!-- Photo or placeholder -->
+    {% if vurl %}
+    <img src="{{ vurl }}" alt="{{ visit.common_name }}"
+         class="w-full h-40 object-cover bg-forest-50">
+    {% else %}
+    <div class="w-full h-40 flex items-center justify-center bg-forest-50 text-5xl">
+      &#x1F426;
+    </div>
+    {% endif %}
+
+    <!-- Info -->
+    <div class="p-3 flex-1 flex flex-col justify-between">
+      <div>
+        <div class="flex items-start justify-between gap-1 mb-1">
+          <span class="font-semibold text-forest-900 text-sm leading-tight">
+            {{ visit.common_name or "Unknown" }}
+          </span>
+          <div class="flex flex-col items-end gap-1 shrink-0">
+            {% if visit.is_squirrel %}
+            <span class="text-xs font-bold px-2 py-0.5 rounded-full badge-squirrel">Squirrel!</span>
+            {% endif %}
+            {% if visit.is_rare %}
+            <span class="text-xs font-bold px-2 py-0.5 rounded-full badge-rare">Rare!</span>
+            {% endif %}
+          </div>
+        </div>
+        {% if visit.species and visit.species != visit.common_name and visit.species != "Unknown" %}
+        <div class="text-xs italic text-gray-400 mb-1">{{ visit.species }}</div>
+        {% endif %}
+        {% if visit.description %}
+        <div class="text-xs text-gray-500 mb-2 line-clamp-2">{{ visit.description }}</div>
+        {% endif %}
+      </div>
+      <div class="flex items-center justify-between mt-auto">
+        <span class="text-xs text-gray-400">
+          {{ visit.timestamp[:10] }} {{ visit.timestamp[11:16] }}
+        </span>
+        {% if visit.confidence %}
+        <span class="text-xs bg-forest-100 text-forest-700 px-2 py-0.5 rounded-full font-medium">
+          {{ "%.0f" | format(visit.confidence * 100) }}%
+        </span>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+  {% endfor %}
+</div>
+{% else %}
+<div class="text-center py-16 text-gray-400">
+  <div class="text-6xl mb-4">&#x1F426;</div>
+  <p class="text-lg">No visits recorded yet today.</p>
+  <p class="text-sm mt-1">Check back after sunrise!</p>
+</div>
+{% endif %}
+
+<!-- Live stats refresh via fetch -->
+<script>
+  async function refreshStats() {
+    try {
+      const resp = await fetch('/api/stats');
+      if (!resp.ok) return;
+      const s = await resp.json();
+      document.getElementById('stat-total').textContent   = s.total_visits  ?? '—';
+      document.getElementById('stat-species').textContent = s.unique_species ?? '—';
+      document.getElementById('stat-squirrel').textContent= s.squirrel_visits?? '—';
+      document.getElementById('stat-rare').textContent    = (s.rare_species ?? []).length;
+    } catch(e) {
+      console.warn('Stats refresh failed:', e);
+    }
+  }
+  // Refresh stats every 30s without full page reload
+  setInterval(refreshStats, 30000);
+</script>
+
+{% endblock %}

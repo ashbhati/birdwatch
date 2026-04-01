@@ -1,0 +1,17 @@
+[Unit]
+Description=BirdWatch Web Dashboard
+After=network.target
+Wants=network.target
+
+[Service]
+Type=simple
+User=pi
+WorkingDirectory=/home/pi/birdwatch
+ExecStart=/home/pi/birdwatch/venv/bin/uvicorn web.app:app --host 0.0.0.0 --port 8000
+Restart=on-failure
+RestartSec=5
+Environment=PYTHONUNBUFFERED=1
+EnvironmentFile=/home/pi/birdwatch/.env
+
+[Install]
+WantedBy=multi-user.target

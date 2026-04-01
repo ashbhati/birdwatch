@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+{% block title %}Rare Visitor Archive — BirdWatch{% endblock %}
+
+{% block content %}
+
+<div class="mb-6">
+  <h1 class="text-3xl font-bold text-forest-900">Rare Visitor Archive</h1>
+  <p class="text-forest-600 text-sm mt-1">Species seen fewer than the rarity threshold in the past 30 days.</p>
+</div>
+
+{% if rare_species %}
+<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+  {% for sp in rare_species %}
+  {% set hero_url = photo_url(sp.hero_photo_path) %}
+  <div class="bg-white rounded-2xl shadow hover:shadow-lg transition-shadow overflow-hidden flex flex-col">
+
+    <!-- Hero photo -->
+    {% if hero_url %}
+    <img src="{{ hero_url }}" alt="{{ sp.common_name }}"
+         class="w-full h-48 object-cover">
+    {% else %}
+    <div class="w-full h-48 flex items-center justify-center bg-forest-50 text-6xl">
+      &#x1F426;
+    </div>
+    {% endif %}
+
+    <!-- Details -->
+    <div class="p-4 flex-1 flex flex-col justify-between">
+      <div>
+        <div class="flex items-start justify-between mb-1">
+          <h2 class="text-lg font-bold text-forest-900 leading-tight">
+            {{ sp.common_name or "Unknown" }}
+          </h2>
+          <span class="shrink-0 text-xs font-bold px-2 py-0.5 rounded-full badge-rare ml-2">RARE</span>
+        </div>
+        {% if sp.species and sp.species != sp.common_name %}
+        <div class="text-sm italic text-gray-400 mb-2">{{ sp.species }}</div>
+        {% endif %}
+      </div>
+      <div class="mt-3 pt-3 border-t border-gray-100 grid grid-cols-2 gap-2 text-xs text-gray-500">
+        <div>
+          <span class="font-semibold text-forest-700">First seen</span><br>
+          {{ (sp.first_seen or "")[:10] or "—" }}
+        </div>
+        <div>
+          <span class="font-semibold text-forest-700">Total visits</span><br>
+          {{ sp.total_visits or 0 }}
+        </div>
+      </div>
+    </div>
+  </div>
+  {% endfor %}
+</div>
+
+{% else %}
+<div class="text-center py-20 text-gray-400">
+  <div class="text-7xl mb-4">&#x1F9ED;</div>
+  <p class="text-xl font-medium mb-2">No rare visitors yet</p>
+  <p class="text-sm">Rare birds will appear here once BirdWatch spots an uncommon visitor at your feeder.</p>
+</div>
+{% endif %}
+
+{% endblock %}

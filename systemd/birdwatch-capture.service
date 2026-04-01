@@ -1,0 +1,17 @@
+[Unit]
+Description=BirdWatch Capture Pipeline
+After=network.target
+Wants=network.target
+
+[Service]
+Type=simple
+User=pi
+WorkingDirectory=/home/pi/birdwatch
+ExecStart=/home/pi/birdwatch/venv/bin/python main.py
+Restart=on-failure
+RestartSec=10
+Environment=PYTHONUNBUFFERED=1
+EnvironmentFile=/home/pi/birdwatch/.env
+
+[Install]
+WantedBy=multi-user.target
