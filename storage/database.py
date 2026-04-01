@@ -150,7 +150,7 @@ def update_species_stats(
                 total_visits = ?,
                 visits_last_30_days = ?,
                 last_seen = ?,
-                hero_photo_path = COALESCE(?, hero_photo_path)
+                hero_photo_path = ?
             WHERE species = ?
             """,
             (common_name, total, last_30, now_iso, hero, species),

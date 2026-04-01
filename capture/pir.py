@@ -1,6 +1,7 @@
 """PIR motion sensor handler with mock fallback for development machines."""
 
 import logging
+import queue
 import threading
 import time
 from typing import Optional
@@ -24,7 +25,7 @@ class PIRSensor:
         self._warmup = warmup_seconds
         self._mock = False
         self._GPIO = None
-        self._trigger_event = threading.Event()
+        self._trigger_queue: queue.SimpleQueue = queue.SimpleQueue()
         self._last_trigger_time: float = 0.0
         self._mock_thread: Optional[threading.Thread] = None
         self._running = False
@@ -74,7 +75,7 @@ class PIRSensor:
             return
         self._last_trigger_time = now
         logger.debug("PIR triggered on GPIO %d", channel)
-        self._trigger_event.set()
+        self._trigger_queue.put(True)
 
     def _start_mock_thread(self) -> None:
         """Background thread that fires trigger events periodically in mock mode."""
@@ -88,7 +89,7 @@ class PIRSensor:
                 if now - self._last_trigger_time >= self._cooldown:
                     logger.debug("Mock PIR auto-trigger fired")
                     self._last_trigger_time = now
-                    self._trigger_event.set()
+                    self._trigger_queue.put(True)
 
         self._mock_thread = threading.Thread(target=_worker, daemon=True, name="pir-mock")
         self._mock_thread.start()
@@ -98,20 +99,20 @@ class PIRSensor:
         Block until PIR triggers or timeout.
 
         Returns True if triggered, False if timed out.
-        Respects cooldown: events within cooldown_seconds of the last trigger are ignored.
+        Uses a SimpleQueue so triggers are never lost to a clear/wait race.
         """
-        self._trigger_event.clear()
-        triggered = self._trigger_event.wait(timeout=timeout_seconds)
-        if triggered:
+        try:
+            self._trigger_queue.get(timeout=timeout_seconds)
             logger.info("PIR motion detected")
-        else:
+            return True
+        except queue.Empty:
             logger.debug("PIR wait timed out after %.1fs", timeout_seconds or 0)
-        return triggered
+            return False
 
     def cleanup(self) -> None:
         """Release GPIO resources."""
         self._running = False
-        self._trigger_event.set()  # unblock any waiting wait_for_trigger
+        self._trigger_queue.put(None)  # unblock any waiting wait_for_trigger
 
         if self._mock_thread and self._mock_thread.is_alive():
             self._mock_thread.join(timeout=2)

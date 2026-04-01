@@ -1,9 +1,13 @@
 """Main capture pipeline — orchestrates PIR → Camera → YOLO → dedup → Claude → DB."""
 
+import json
 import logging
 import time
+import zoneinfo
 from datetime import date, datetime, timedelta
 from typing import Callable, Optional
+
+from storage import database as db
 
 logger = logging.getLogger(__name__)
 
@@ -101,6 +105,7 @@ class CapturePipeline:
                 wait = (sunrise - now).total_seconds()
                 logger.info("Before sunrise — sleeping %.0fs until %s", wait, sunrise.strftime("%H:%M"))
                 self._interruptible_sleep(wait)
+                self._dedup.reset()  # discard last frame hash from previous day
                 continue
 
             if now >= sunset:
@@ -118,6 +123,7 @@ class CapturePipeline:
 
             # Daytime loop
             logger.info("Daytime active — arming camera and PIR sensor")
+            self._dedup.reset()  # fresh session; discard any stale hash from previous day
             pir = PIRSensor(
                 gpio_pin=pir_cfg["gpio_pin"],
                 cooldown_seconds=pir_cfg["cooldown_seconds"],
@@ -125,14 +131,16 @@ class CapturePipeline:
             )
             pir.setup()
 
-            with Camera(
-                resolution=tuple(cam_cfg["resolution"]),
-                framerate=cam_cfg["framerate"],
-                mock=self._mock,
-            ) as cam:
-                self._daytime_loop(cam, pir, sunset)
+            try:
+                with Camera(
+                    resolution=tuple(cam_cfg["resolution"]),
+                    framerate=cam_cfg["framerate"],
+                    mock=self._mock,
+                ) as cam:
+                    self._daytime_loop(cam, pir, sunset)
+            finally:
+                pir.cleanup()  # always release GPIO even if Camera.__exit__ raises
 
-            pir.cleanup()
             logger.info("Daytime loop ended for %s", today)
             # outer loop will recalculate sun times and sleep to tomorrow
 
@@ -188,11 +196,10 @@ class CapturePipeline:
 
     def _process_detection(self, frame) -> None:
         """Send frame to Claude, save photo, update DB."""
-        from storage import database as db
-        from storage.photo_manager import get_photo_url
-
-        timestamp = datetime.now()
-        today_str = date.today().isoformat()
+        # Use timezone-aware timestamp so visits land in the correct local day
+        tz = zoneinfo.ZoneInfo(self._tz)
+        timestamp = datetime.now(tz=tz)
+        today_str = timestamp.date().isoformat()
 
         # Claude vision identification
         try:
@@ -214,18 +221,18 @@ class CapturePipeline:
         confidence = float(result.get("confidence") or 0.0)
         is_bird = int(bool(result.get("is_bird", True)))
         is_squirrel = int(bool(result.get("is_squirrel", False)))
-        count = int(result.get("count") or 1)
+        count = int(result.get("count") if result.get("count") is not None else 1)
         description = result.get("description") or ""
 
-        # Determine rarity
+        # Determine rarity — query visits table directly to avoid stale cached counts
         is_rare = 0
-        if species != "Unknown":
-            import sqlite3
+        if species != "Unknown" and not is_squirrel:
+            cutoff = (datetime.now(tz=zoneinfo.ZoneInfo(self._tz)) - timedelta(days=30)).isoformat()
             row = self._db.execute(
-                "SELECT visits_last_30_days FROM species_stats WHERE species = ?",
-                (species,),
+                "SELECT COUNT(*) FROM visits WHERE species = ? AND timestamp >= ?",
+                (species, cutoff),
             ).fetchone()
-            visits_30 = row["visits_last_30_days"] if row else 0
+            visits_30 = row[0] if row else 0
             if visits_30 < self._rare_threshold:
                 is_rare = 1
                 logger.info("Rare visitor detected: %s (%s)", common_name, species)
@@ -240,7 +247,6 @@ class CapturePipeline:
             logger.error("Failed to save photo: %s", exc)
             photo_path = None
 
-        import json
         visit = {
             "timestamp": timestamp.isoformat(),
             "species": species,
@@ -264,14 +270,15 @@ class CapturePipeline:
             logger.error("DB insert_visit failed: %s", exc)
             return
 
-        # Update species stats
-        try:
-            db.update_species_stats(
-                self._db, species, common_name,
-                is_rare=bool(is_rare), photo_path=photo_path,
-            )
-        except Exception as exc:
-            logger.error("DB update_species_stats failed: %s", exc)
+        # Update species stats — skip for squirrels (tracked separately in daily_summary)
+        if not is_squirrel:
+            try:
+                db.update_species_stats(
+                    self._db, species, common_name,
+                    is_rare=bool(is_rare), photo_path=photo_path,
+                )
+            except Exception as exc:
+                logger.error("DB update_species_stats failed: %s", exc)
 
         # Upsert daily summary
         try:
@@ -319,7 +326,7 @@ class CapturePipeline:
             now = datetime.now(sunrise.tzinfo)
             return sunrise <= now < sunset
         except Exception:
-            return True  # default to active if sun calc fails
+            return False  # safe default: don't run camera if sun times unavailable
 
     def _seconds_until_sunrise(self) -> float:
         today = date.today()

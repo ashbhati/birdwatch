@@ -3,6 +3,7 @@
 import logging
 import os
 import sqlite3
+from datetime import datetime
 from pathlib import Path
 from typing import Optional
 
@@ -53,10 +54,18 @@ def _get_db_path() -> str:
     return str(p)
 
 
+def _open_db() -> sqlite3.Connection:
+    """Open a plain connection — schema is initialized once at startup."""
+    conn = sqlite3.connect(_get_db_path(), check_same_thread=False)
+    conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA journal_mode=WAL")
+    conn.execute("PRAGMA busy_timeout=5000")
+    return conn
+
+
 def get_db() -> sqlite3.Connection:
     """FastAPI dependency: yields a per-request DB connection."""
-    from storage.database import init_db
-    conn = init_db(_get_db_path())
+    conn = _open_db()
     try:
         yield conn
     finally:
@@ -73,6 +82,15 @@ _STATIC_DIR = _WEB_DIR / "static"
 _PHOTOS_DIR = _PROJECT_ROOT / _CONFIG["storage"]["photos_dir"]
 
 app = FastAPI(title="BirdWatch", docs_url="/api/docs")
+
+
+@app.on_event("startup")
+async def _init_schema() -> None:
+    """Initialize DB schema once at startup instead of on every request."""
+    from storage.database import init_db
+    conn = init_db(_get_db_path())
+    conn.close()
+    logger.info("Database schema initialized")
 
 # Serve photos
 if _PHOTOS_DIR.exists():
@@ -92,17 +110,20 @@ templates = Jinja2Templates(directory=str(_TEMPLATES_DIR))
 # ---------------------------------------------------------------------------
 
 def _photo_url(photo_path: Optional[str]) -> str:
-    """Convert a stored relative photo path to a URL."""
+    """Convert a stored photo path to a URL, validating it stays inside the photos directory."""
     if not photo_path:
         return ""
-    p = Path(photo_path)
-    parts = p.parts
+    resolved = Path(photo_path).resolve()
+    photos_root = _PHOTOS_DIR.resolve()
+    # Reject any path that resolves outside the photos directory
     try:
-        idx = next(i for i, part in enumerate(parts) if part == "photos")
-        sub = "/".join(parts[idx + 1:])
-        return f"/photos/{sub}"
-    except StopIteration:
-        return f"/photos/{p.name}"
+        resolved.relative_to(photos_root)
+    except ValueError:
+        logger.warning("Photo path outside photos directory (rejected): %s", photo_path)
+        return ""
+    # Build the URL sub-path relative to the photos root
+    sub = resolved.relative_to(photos_root)
+    return f"/photos/{sub.as_posix()}"
 
 
 # Register as a Jinja2 global
@@ -120,6 +141,13 @@ async def dashboard(
     db: sqlite3.Connection = Depends(get_db),
 ):
     from storage import database as dbmod
+
+    # Validate date format to prevent unexpected query patterns
+    if date is not None:
+        try:
+            datetime.strptime(date, "%Y-%m-%d")
+        except ValueError:
+            date = None
 
     today_stats = dbmod.get_today_stats(db)
     recent_visits = dbmod.get_recent_visits(db, limit=20, date_filter=date)

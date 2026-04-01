@@ -85,6 +85,7 @@ class Camera:
             logger.info("Camera started via picamera2 at %dx%d", self._width, self._height)
             return
         except Exception as exc:  # ImportError or hardware error
+            self._picam = None  # ensure no half-constructed object leaks the camera device
             logger.warning("picamera2 unavailable (%s), falling back to OpenCV", exc)
 
         # Try OpenCV VideoCapture

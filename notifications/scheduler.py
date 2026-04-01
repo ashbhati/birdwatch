@@ -99,6 +99,10 @@ class NotificationScheduler:
             if row:
                 summary["most_frequent_species"] = row["common_name"]
 
+            if self._pushover is None:
+                logger.info("Pushover not configured — skipping notification send")
+                return
+
             success = self._pushover.send_daily_summary(summary)
             if success:
                 db.mark_summary_sent(conn, today_str)

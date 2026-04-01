@@ -97,13 +97,11 @@ def build_components(config: dict, mock: bool):
     user_key = os.environ.get("PUSHOVER_USER_KEY", "")
     pushover_available = bool(app_token and user_key)
 
-    from notifications.pushover_client import PushoverClient
-
-    pushover = PushoverClient(
-        app_token=app_token or "dummy",
-        user_key=user_key or "dummy",
-    )
-    if not pushover_available:
+    pushover = None
+    if pushover_available:
+        from notifications.pushover_client import PushoverClient
+        pushover = PushoverClient(app_token=app_token, user_key=user_key)
+    else:
         logger.warning("PUSHOVER_APP_TOKEN / PUSHOVER_USER_KEY not set — notifications disabled")
 
     # --- Notification Scheduler ---
