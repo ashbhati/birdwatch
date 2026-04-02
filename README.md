@@ -52,22 +52,26 @@ DATA/OUT    →  Pin 11 (GPIO 17)  ← configurable in config.yaml
 
 ## Software setup
 
+**Python 3.9 or later is required** (Pi OS Bullseye ships with 3.9; Bookworm ships with 3.11).
+
 ### 1. Flash Raspberry Pi OS
 
 Use **Raspberry Pi OS Lite (64-bit)** — no desktop needed. Flash with [Raspberry Pi Imager](https://www.raspberrypi.com/software/), enable SSH and set your WiFi credentials in the imager before flashing.
 
 ### 2. Enable the camera
 
+On **Raspberry Pi OS Bullseye or later** (recommended), the camera is enabled by default — no `raspi-config` step needed. Verify it works:
+
+```bash
+libcamera-hello --list-cameras
+# Should list your camera (e.g. "imx219" for Camera Module v2)
+```
+
+On **Buster or earlier** (legacy only):
 ```bash
 sudo raspi-config
 # Interface Options → Camera → Enable
 # Reboot when prompted
-```
-
-Verify the camera is detected:
-```bash
-vcgencmd get_camera
-# Should show: supported=1 detected=1
 ```
 
 ### 3. Clone and install
@@ -87,10 +91,9 @@ bash setup.sh
 
 ### 4. Configure
 
-Copy the example env file and fill in your API keys:
+`setup.sh` creates `.env` from `.env.example` automatically. Open it and fill in your API keys:
 
 ```bash
-cp .env.example .env
 nano .env
 ```
 
@@ -212,7 +215,7 @@ python main.py --mock --log-level DEBUG
 ```
 
 Mock mode:
-- Generates synthetic camera frames (coloured rectangles)
+- Generates synthetic camera frames (coloured frames with timestamp text overlay)
 - Auto-fires a fake PIR trigger every 30 seconds
 - Calls the real Claude API (requires `ANTHROPIC_API_KEY`)
 
@@ -256,7 +259,9 @@ birdwatch/
 │
 ├── web/
 │   ├── app.py                 # FastAPI dashboard
+│   ├── static/                # CSS / JS assets
 │   └── templates/             # Jinja2 HTML templates
+│       ├── base.html          # Shared layout and navigation
 │       ├── dashboard.html     # Today's stats + recent visits
 │       ├── history.html       # 30-day history
 │       ├── archive.html       # Rare birds gallery
@@ -273,10 +278,10 @@ birdwatch/
 
 **Camera not detected**
 ```bash
-vcgencmd get_camera   # should show detected=1
-ls /dev/video*        # USB webcam fallback
+libcamera-hello --list-cameras   # modern Pi OS (Bullseye+)
+ls /dev/video*                   # USB webcam fallback
 ```
-If using Pi Camera v3, make sure you're on Pi OS Bullseye or later and `picamera2` is installed.
+Make sure you're on Pi OS Bullseye or later and `picamera2` is installed (`sudo apt install -y python3-picamera2`).
 
 **PIR triggering constantly (false positives)**
 - Increase `cooldown_seconds` in `config.yaml` (default 8s)
